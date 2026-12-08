@@ -401,6 +401,10 @@ class Session:
             raise ValueError('recent record limit must be 1..128')
         return tuple(self._records[-limit:])
 
+    def latest_history_boundary(self):
+        """Capture the exact newest appended record without materializing the whole history."""
+        return (len(self._records), self._records[-1]) if self._records else None
+
     def retains_history_boundary(self, boundary):
         """An append preserves a prior in-memory record position. A reload or replacement may not."""
         if not boundary:

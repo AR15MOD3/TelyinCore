@@ -2075,6 +2075,7 @@ class Console:
                     activity_at = len(rows)
                     rows.append({'role': 'system', 'content': hint})
             guard_start = len(rows)
+            receipt_hint = None
             guard = getattr(self, 'reply_evidence_guard', None)
             if guard is not None:
                 notice = guard.closing_notice()
@@ -2113,6 +2114,27 @@ class Console:
                 # The owner's console keeps its normal full history. Only the
                 # official Chat adapter can replay these host rows in place.
                 if self._active_batch is getattr(self, '_owner_prompt_batch', None) and not official_deepseek_chat(cfg):
+                    from . import subscription_layout
+                    from .chatgpt_subscription import API_BASE
+                    from .owner_tick import OWNER_SCOPE
+                    from .session_view import batch_scope
+                    model = getattr(cfg, 'model', None)
+                    if (getattr(cfg, 'kind', None) == 'responses' and (getattr(cfg, 'base_url', '') or '').rstrip('/') == API_BASE
+                            and model in subscription_layout.MODELS and incoming.record.scope == OWNER_SCOPE
+                            and incoming.owner_boundary and incoming.owner_boundary[1] is incoming.record
+                            and batch_scope(self._active_batch) == OWNER_SCOPE):
+                        guarded = bool(receipt_hint)
+                        # Journal-admitted owner inputs can carry a live activity hint. Like a
+                        # receipt guard, it must remain *after* this request's user dialogue.
+                        extra = int(activity_at is not None) + int(guarded)
+                        known = (head is None and activity_at in (None, 3)
+                                 and guard_start == 3 + int(activity_at is not None)
+                                 and guard_end == 3 + extra and clock_facts_at == 4 + extra
+                                 and len(rows) == 6 + extra and context_slots == [
+                                     (('channel', 0), 1), (('channel', 1), 2),
+                                     ('identity', 3 + extra), ('navigation', 5 + extra)])
+                        return subscription_layout.OwnerTail(rows, incoming.owner_boundary, model,
+                                   getattr(facts, 'stable_prefix', ''), guarded, known)
                     return rows
                 if local or official_deepseek_chat(cfg):
                     model = getattr(cfg, 'model', None)
@@ -3747,7 +3769,8 @@ class Console:
             owner_input = batch is getattr(self, '_owner_prompt_batch', None) and last.scope == OWNER_SCOPE
             if last.role == 'user' and (last.scope.startswith('private:qq:') or owner_input):
                 from .batch_prompt import IncomingContext
-                self._incoming_prompt_context = IncomingContext(last)
+                boundary = self.session.latest_history_boundary() if owner_input else None
+                self._incoming_prompt_context = IncomingContext(last, owner_boundary=boundary)
 
     def _timing_path(self) -> Path | None:
         """ 那三段落在哪儿（与累计**分开两个文件** —— 一个是账 ／ 一个是上一次 ）。"""

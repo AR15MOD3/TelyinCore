@@ -263,7 +263,13 @@ class ScopedSession:
                         and tail.incoming.record.scope == scope and tail.observation_slots is not None)
         owner_links = self._private_recall_links(scope, owner_layout=owner_layout)
         if owner_links is None:
-            return self._session.outbound(head, tail, visible=visible)
+            rows = self._session.outbound(head, tail, visible=visible)
+            from .subscription_layout import OwnerTail
+            if (isinstance(tail, OwnerTail) and scope == OWNER_SCOPE
+                    and self._session.retains_history_boundary(tail.boundary)
+                    and tail.boundary[1].scope == scope and visible(tail.boundary[1])):
+                return tail.attest(rows, head)
+            return rows
         if owner_layout:
             rows = self._session.outbound(head, tail, visible=visible, anchor_owner=True)
         else:

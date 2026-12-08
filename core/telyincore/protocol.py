@@ -529,7 +529,7 @@ KEEP_TOOL_OUTPUTS = 8
 FOLDED_TOOL_OUTPUT = "（这段先前的查询结果已不在手边 —— 要它的时候再查一次就行。）"
 
 
-def _fold_old_outputs(items: list[Any]) -> list[Any]:
+def _fold_old_outputs(items: list[Any], *, retain_small: bool = False) -> list[Any]:
     """ 把**早先那些工具回执**换成一句话（最近 `KEEP_TOOL_OUTPUTS` 条照原样）—— 交回新的一份表。
 
     ⚠️ **它不碰会话**：只动这一轮要发出去的那一份（会话该多长还是多长）。
@@ -546,12 +546,23 @@ def _fold_old_outputs(items: list[Any]) -> list[Any]:
     keep_from = max(0, total - max(1, int(KEEP_TOOL_OUTPUTS)))
     out: list[Any] = []
     seen = 0
+    small_budget, medium_budget = 8192, 4096
     for one in items:
         if not historical_output(one):
             out.append(one)
             continue
         index, seen = seen, seen + 1
-        if index >= keep_from:
+        preserve = index >= keep_from
+        value = one.get("output")
+        if not preserve and retain_small and isinstance(value, str) and len(value) <= 1024:
+            size = len(value.encode("utf-8", errors="replace"))
+            if size <= 256 and size <= small_budget:
+                small_budget -= size
+                preserve = True
+            elif 256 < size <= 1024 and size <= medium_budget:
+                medium_budget -= size
+                preserve = True
+        if preserve:
             out.append(one)
             continue
         # ⚠️ 那句是**中性的话**（不含字数 ／ 不含"回执""折叠"这类机器词）——
@@ -573,7 +584,7 @@ def shape(kind: str, body: Mapping[str, Any], *, base_url: str | None,
           thinking: Any = None, temperature: Any = None,
           reasoning_effort: Any = None, multimodal: Any = None,
           reasoning_budget_tokens: Any = None,
-          image_resolver: Any = None) -> dict[str, Any]:
+          image_resolver: Any = None, owner_subscription: bool = False) -> dict[str, Any]:
     """把 `generate.build_body()` 交出来的那份 Responses 请求体**塑成这一条档案认的**。
 
      三条规矩：
@@ -603,7 +614,7 @@ def shape(kind: str, body: Mapping[str, Any], *, base_url: str | None,
     # until the existing context budget triggers a handoff. Aging one receipt
     # would force reprocessing of all later history, including ordinary messages.
     if out.get("input") and not _stable_receipt_history(kind, base_url, out.get("model")):
-        out["input"] = _fold_old_outputs(list(out["input"]))
+        out["input"] = _fold_old_outputs(list(out["input"]), retain_small=owner_subscription)
     # **第三套（Anthropic）自己那一支**（2026-10-12）——
     #    它连"键名"都不是同族的：`system` ／ `messages` ／ `tool_use` ／ `input_schema`
     #    ⇒ 走一条**独立**的摆法，不在这几段里拼（拼出来会四不像）。
@@ -1393,7 +1404,7 @@ class ChatTransport:
             # ⚠️ **只剔那三个"已经按位置传了的"** —— `thinking` ／ `temperature` 那些
             # 本来就是**关键字形参** ⇒ 留着它们**正是它们该走的路**
             # （ 第一版我把七个名字全剔了 ⇒ `temperature` 进不了 body ⇒ 判据当场红 ）。
-            _shape_names = ("kind", "body", "base_url")
+            _shape_names = ("kind", "body", "base_url", "owner_subscription")
             values = {k: v for k, v in request_values.items()
                       if k not in _shape_names}
             auth = values.pop("auth", "api_key")
@@ -1428,6 +1439,14 @@ class ChatTransport:
                         marked, quoted_missing = replay_frame.quote_history(marked)
                     shaped_body = {**body, "input": marked}
             from .request_media import shape_request
+            owner_subscription = False
+            if auth == "chatgpt" and kind == KIND_RESPONSES:
+                from .chatgpt_subscription import API_BASE
+                from .subscription_layout import owner_rule
+                owner_subscription = (base_url.rstrip("/") == API_BASE
+                                      and owner_rule(shaped_body.get("input"), shaped_body.get("model")) is not None)
+                if owner_subscription:
+                    values["owner_subscription"] = True
             shaped = await shape_request(shape, kind, shaped_body, base_url=base_url,
                 image_resolver=self._image_resolver, values=values, signal=signal)
             subscription_headers = None
@@ -1438,6 +1457,9 @@ class ChatTransport:
                     raise SubscriptionError("ChatGPT 订阅认证未正确装配")
                 shaped = subscription_body(shaped, base_url)
                 subscription_headers = await request_headers(subscription)
+                if owner_subscription:
+                    from .transport import OwnerSubscriptionHeaders
+                    subscription_headers = OwnerSubscriptionHeaders(subscription_headers)
             # **端点由这一层说给传输层**（`path=`）—— 从前它是写死在传输层里的，
             #    于是包在外面的适配器**没有路**走到另一个端点
             #    （把路径塞进 `base_url` 会变成 `…/chat/completions/responses` ⇒ 404）。

@@ -943,11 +943,25 @@ def subscription_body(body, base_url):
         raise SubscriptionError("订阅调用必须传入完整的消息数组")
     out["input"] = [{**item, "role": "developer"} if isinstance(item, dict)
                     and item.get("role") == "system" else item for item in items]
+    from .subscription_layout import owner_rule, project
+    proof = owner_rule(items, body.get("model"))
+    projected = project(out["input"], proof) if proof is not None and out.get("tools") else out["input"]
+    ordered = projected is not out["input"]
+    out["input"] = projected
     tools = out.pop("tools", [])
     if tools:
         if any(t.get("type") not in ("function", "custom") for t in tools):
             raise SubscriptionError("订阅通道暂不支持此工具类型，请使用本地函数工具")
-        out["input"].append({"type": "additional_tools", "role": "developer", "tools": tools})
+        if ordered:
+            from .subscription_catalog import wire_catalog
+            catalog = {"type": "additional_tools", "role": "developer",
+                       "tools": wire_catalog(tools, body.get("model"))}
+            out["input"].insert(0, catalog)
+        else:
+            out["input"].append({"type": "additional_tools", "role": "developer", "tools": tools})
+    if proof is not None and proof.known_tail and body.get("model") == "gpt-6-luna":
+        from .subscription_reply import guide_request
+        return guide_request(out)
     return out
 
 

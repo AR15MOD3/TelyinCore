@@ -66,8 +66,9 @@ class AnchoredHost(dict):
 class IncomingContext:
     """One visible input, its fingerprints and one admitted host clock observation."""
 
-    def __init__(self, record):
+    def __init__(self, record, *, owner_boundary=None):
         self.record = record
+        self.owner_boundary = owner_boundary
         self.fingerprints = None
         self.layout_route = None
         self.first_clock = None

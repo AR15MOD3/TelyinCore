@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from contextlib import asynccontextmanager, AsyncExitStack
+from contextlib import aclosing, asynccontextmanager, AsyncExitStack
 from dataclasses import dataclass
 from typing import AsyncGenerator, Mapping, Protocol
 
@@ -141,6 +141,10 @@ class Transport(Protocol):
         ...
 
 
+class OwnerSubscriptionHeaders(dict):
+    """In-process marker attached by the authenticated owner-console adapter."""
+
+
 class HttpxTransport:
     """真 HTTP。测试里换成注入的 client。"""
 
@@ -184,6 +188,7 @@ class HttpxTransport:
         self._headers_of = headers_of
         self._proxy_of = proxy_of
         self._injected_client = client is not None
+        self._subscription_socket = None
 
     async def _check_request(self, request):
         # Runs inside httpx.send, after stream/client entry callbacks. This is
@@ -253,7 +258,11 @@ class HttpxTransport:
         不关的代价是**泄漏**：`cli.py` 每次跑都造一个 transport，而进程退出
         靠操作系统回收 —— 嵌进别的进程里（或被反复调用）就没有那一层兜底了。
         """
-        await self._client.aclose()
+        try:
+            if self._subscription_socket is not None:
+                await self._subscription_socket.close()
+        finally:
+            await self._client.aclose()
 
     @asynccontextmanager
     async def _response_stream(self, client, url, body, extra, frame_idle_ms, signal):
@@ -314,6 +323,30 @@ class HttpxTransport:
                          for k, v in dict(self._headers_of() or {}).items()}
             except Exception:
                 raise TransportError("request authentication unavailable", retryable=False) from None
+        from .subscription_layout import MODELS
+        if (isinstance(request_headers, OwnerSubscriptionHeaders) and url == "https://api.openai.com/v1/responses"
+                and body.get('model') in MODELS and body.get('store') is False
+                and body.get('stream') is True and extra.get('Authorization', '').startswith('Bearer ')
+                and self._send_fence is None and not self._injected_client and not self._client.is_closed):
+            from .model_network import ModelNetwork
+            from .subscription_socket import HandshakeUnavailable, SubscriptionSocket
+            try:
+                network = self._proxy_of(url) if self._proxy_of is not None else None
+            except ValueError:
+                raise TransportError("模型代理配置无效，请检查通用设置", retryable=False) from None
+            proxy = network.proxy if isinstance(network, ModelNetwork) else network
+            if self._subscription_socket is None:
+                self._subscription_socket = SubscriptionSocket()
+            if not self._subscription_socket.busy:
+                frames = self._subscription_socket.stream(body, extra, proxy or None, self._request_check,
+                                                          signal, frame_idle_ms / 1000)
+                try:
+                    async with aclosing(frames):
+                        async for frame in frames:
+                            yield frame
+                    return
+                except HandshakeUnavailable:
+                    pass
         try:
             async with self._request_client(url) as client:
                 # Recheck after asynchronous client/proxy acquisition, before

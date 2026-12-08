@@ -141,6 +141,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/AR15MOD3/core-infinity-qq.git"
+    "url": "https://github.com/AR15MOD3/TelyinCore.git",
+    "directory": "core/builtin/infinity/core-infinity-qq"
   }
 }

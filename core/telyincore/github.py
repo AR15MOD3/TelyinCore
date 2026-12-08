@@ -84,6 +84,8 @@ def _fetch_fresh(cache: Any = None, proxy=None) -> dict[str, Any]:
     import json
     import time
 
+    from .plugin_releases import canonical_repository, COMFYUI_REPOSITORY, COMFYUI_REPOSITORY_ID
+
     query = urllib.parse.quote(f"topic:{TOPIC}")
     url = f"{SEARCH_URL}?q={query}&per_page=30&sort=updated"
     rows: list[dict[str, Any]] = []
@@ -92,11 +94,17 @@ def _fetch_fresh(cache: Any = None, proxy=None) -> dict[str, Any]:
         full = str(one.get("full_name") or "")
         if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", full) or full.endswith(("/.", "/..")):
             continue
+        full = canonical_repository(full)
         owner, repo = full.split("/", 1)
+        name = repo
+        if full == COMFYUI_REPOSITORY:
+            if one.get('id') != COMFYUI_REPOSITORY_ID:
+                continue
+            name = 'infinity-comfyui'
         branch = str(one.get("default_branch") or "main")
         where, how = _an_archive(owner, repo, branch, proxy) if proxy else _an_archive(owner, repo, branch)
         rows.append({
-            "name": full.split("/")[-1],
+            "name": name,
             "full": full,
             "version": how,
             "description": str(one.get("description") or ""),
@@ -109,7 +117,7 @@ def _fetch_fresh(cache: Any = None, proxy=None) -> dict[str, Any]:
     answer = {"found": rows, "wired": True, "where": url,
               "said": (f"GitHub 上打了「{TOPIC}」这一格的仓库有 {len(rows)} 个。"
                        if rows else f"GitHub 上还没有仓库打上「{TOPIC}」这一格。"),
-              "at": time.time(), "stale": False, "release_policy": 2}
+              "at": time.time(), "stale": False, "release_policy": 3}
     global _last_error, _retry_after
     _last_error = ""
     _retry_after = 0.0
@@ -134,7 +142,7 @@ def _on_disk(cache: Any) -> dict[str, Any] | None:
         got = json.loads(Path(cache).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return got if isinstance(got, dict) and "found" in got and got.get("release_policy")==2 else None
+    return got if isinstance(got, dict) and "found" in got and got.get("release_policy")==3 else None
 
 
 #: ⚠️ **同一个时刻只许一个预热线程**（2026-10-05）：不加这个闸，每次刷页都会开一个 ——

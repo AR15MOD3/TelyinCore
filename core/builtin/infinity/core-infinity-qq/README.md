@@ -1,5 +1,7 @@
 # QQ 连接（文字、引用、图片、表情与语音）
 
+QQ 连接随 TelyinCore 安装和更新。各平台的随包版本以本目录的清单为准。[Core 内置 QQ 源码](https://github.com/AR15MOD3/TelyinCore/tree/main/core/builtin/infinity/core-infinity-qq)
+
 ### 插件版本 0.9.5
 
 同一 Bot 的群命令扩展可复用 QQ 连接。Core 静候时暂存受理的实时命令，唤醒后核对群、账号和撤回状态再处理。帮助和排行图片直接回群，群内引用回执的后续对话可读取对应的查询结果。

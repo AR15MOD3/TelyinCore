@@ -8,6 +8,7 @@ type Category = typeof pluginCategories[number][0];
 // Unknown repositories stay unclassified; prose and package-name prefixes are not authority.
 const reviewed: Record<string, Category> = {
   'ar15mod3/infinity-comfyui': 'creation',
+  'ar15mod3/infinity-comfyui-preview': 'creation',
   'ar15mod3/core-infinity-wavesuid': 'information',
   'yluow/core-infinity-chaofan': 'automation',
   'yluow/jingjing-town': 'interaction',
@@ -24,5 +25,5 @@ export function pluginCategoryLabel(one: {full?:string;keywords?:readonly string
 
 /** A reviewed display note, not a loader dependency declaration. */
 export function pluginRequirement(one: {full?: string}): string {
-  return (one.full||'').toLowerCase()==='ar15mod3/infinity-comfyui'?'需启用 QQ 连接':'';
+  return ['ar15mod3/infinity-comfyui', 'ar15mod3/infinity-comfyui-preview'].includes((one.full||'').toLowerCase())?'需启用 QQ 连接':'';
 }

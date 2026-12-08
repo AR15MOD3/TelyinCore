@@ -74,3 +74,39 @@ def test_old_market_cache_and_development_urls_rejected(tmp_path):
 
 def test_tag_history_not_exposed(tmp_path):
     with pytest.raises(ValueError):v.history(tmp_path,'owner/demo',kind='tags')
+
+
+def test_comfyui_rename_preserves_market_package_and_known_repository(monkeypatch):
+    current = 'AR15MOD3/infinity-comfyui-preview'
+    old = 'AR15MOD3/infinity-comfyui'
+    response = {'items': [{'full_name': current, 'id': 1461214203},
+                          {'full_name': old, 'id': 42},
+                          {'full_name': 'other/infinity-comfyui-preview', 'id': 43}]}
+    monkeypatch.setattr(github, '_ask', lambda url: response)
+    monkeypatch.setattr(github, '_an_archive', lambda owner, repo, branch: ('', '0.2.5'))
+    monkeypatch.setattr(github, '_gh_cache', {'at': 0, 'found': None})
+    rows = github._fetch_fresh()['found']
+    assert [(row['full'], row['name']) for row in rows] == [
+        (current, 'infinity-comfyui'), ('other/infinity-comfyui-preview', 'infinity-comfyui-preview')]
+
+
+def test_comfyui_old_source_updates_in_place_from_renamed_repository(tmp_path, monkeypatch):
+    from test_plugin_versions import network
+    old = 'AR15MOD3/infinity-comfyui'
+    new = 'AR15MOD3/infinity-comfyui-preview'
+    name = 'infinity-comfyui'
+    install(tmp_path, name, version='0.1.0', repo=old)
+    folder = tmp_path / 'extensions' / name
+    (folder / 'config.json').write_text('{"preserve": true}')
+    origins = tmp_path / 'extensions/.origins.json'
+    origins.write_text(json.dumps({name: {'url': 'https://github.com/' + new + '/archive/v0.1.0.tar.gz'}}))
+    row, = PluginUpdates(tmp_path).inventory()
+    assert (row['name'], row['repository'], row['status']) == (name, new, 'pending')
+    updated = dict(package(name, version='0.2.5'), repository='https://github.com/' + new)
+    calls = network(monkeypatch, updated)
+    result = v.install_version(tmp_path, old, 'v0.2.5', name, '0.1.0')
+    assert result['ok'] and calls and all(call[0] == new for call in calls)
+    assert json.loads((folder / 'config.json').read_text()) == {'preserve': True}
+    origins.write_text(json.dumps({name: {'url': 'https://github.com/other/infinity-comfyui'}}))
+    row, = PluginUpdates(tmp_path).inventory()
+    assert row['status'] == 'unsupported'

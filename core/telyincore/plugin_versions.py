@@ -13,6 +13,7 @@ import uuid
 
 from .plugin_updates import read_json, repository, Version
 from .plugin_package_lock import PackageLock
+from .plugin_releases import canonical_repository
 
 _REPO = re.compile(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+\Z')
 _cache = {}
@@ -22,7 +23,7 @@ _guard = threading.Lock()
 def checked_repo(repo):
     if not isinstance(repo, str) or len(repo) > 200 or not _REPO.fullmatch(repo) or repository('https://github.com/'+repo) != repo:
         raise ValueError('GitHub 仓库地址无效')
-    return repo
+    return canonical_repository(repo)
 
 
 def bundled(root, name):
@@ -44,7 +45,7 @@ def _ask(root, repo, path, *, official=False, network_root=None):
 
 
 def history(root, repo, page=1, kind='releases'):
-    checked_repo(repo)
+    repo = checked_repo(repo)
     if type(page) is not int or not 1 <= page <= 1000 or kind != 'releases':
         raise ValueError('仅支持正式 Release 版本')
     key=(str(Path(root).resolve()),repo.lower(),page,kind)
@@ -107,7 +108,9 @@ def publish_version(core, name, stage, destination, current, *, ready=lambda:Non
 
 def install_version(root, repo, tag, name, current='', *, proxy_root=None, ready=lambda:None):
     from .market import install_url, validate_plugin_name
-    root=Path(root).resolve();checked_repo(repo);validate_plugin_name(name)
+    root = Path(root).resolve()
+    repo = checked_repo(repo)
+    validate_plugin_name(name)
     if bundled(root,name): raise ValueError('Core 内置插件随 Core 更新，不支持从独立仓库切换版本')
     if not isinstance(tag,str) or not tag or len(tag)>200 or any(ord(c)<32 for c in tag): raise ValueError('版本标签无效')
     destination=root/'extensions'/name
@@ -117,7 +120,7 @@ def install_version(root, repo, tag, name, current='', *, proxy_root=None, ready
             spec=read_json(safe_path(root,destination/'package.json'))
             origins=read_json(root/'extensions/.origins.json') if (root/'extensions/.origins.json').exists() else {}
             declared=repository(spec.get('repository'));recorded=repository(origins.get(name,{}).get('url'))
-            if not (declared or recorded) or any(value and value.lower()!=repo.lower() for value in (declared,recorded)):
+            if not (declared or recorded) or any(value and canonical_repository(value).lower()!=repo.lower() for value in (declared,recorded)):
                 raise ValueError('所选仓库与已安装来源不一致，不能覆盖')
     check_source()
     from .plugin_releases import require_release
@@ -148,7 +151,7 @@ def install_release(root, repo, tag, *, expected_name='', proxy_root=None):
     from .plugin_releases import require_release
     from .market import install_url
     from .plugin_uninstall import publish_package
-    checked_repo(repo)
+    repo = checked_repo(repo)
     ask=lambda path:_ask(root,repo,path,official=True,network_root=proxy_root)
     release=require_release(repo,tag,ask)
     commit=ask('commits/'+quote('refs/tags/'+tag,safe=''))

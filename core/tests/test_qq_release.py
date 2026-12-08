@@ -23,7 +23,7 @@ def test_toolbox_reads_published_table_without_plugin_hooks(monkeypatch):
     assert snapshot(None,None,[tool])['tools']==[]
 
 
-def test_bundled_qq_manifest_matches_release_notes_and_plugin_repository():
+def test_bundled_qq_manifest_matches_release_notes_and_core_directory():
     root = Path(__file__).resolve().parents[1] / 'builtin/infinity/core-infinity-qq'
     manifest = json.loads((root / 'package.json').read_text(encoding='utf-8'))
     notes = (root / 'README.md').read_text(encoding='utf-8')
@@ -31,7 +31,7 @@ def test_bundled_qq_manifest_matches_release_notes_and_plugin_repository():
     assert latest is not None, 'Missing QQ plugin release heading in README.md'
     assert Version(manifest['version']) == Version(latest.group(1))
     assert manifest['author'] == 'Telyin'
-    assert repository(manifest['repository']) == 'AR15MOD3/core-infinity-qq'
-    assert not manifest['repository'].get('directory')
+    assert repository(manifest['repository']) == 'AR15MOD3/TelyinCore'
+    assert manifest['repository']['directory'] == root.relative_to(root.parents[3]).as_posix()
     assert len(manifest['telyincore']['toolGuide']) == 15
     assert (root / 'channel/qq.md').is_file()

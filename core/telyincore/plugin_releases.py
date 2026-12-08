@@ -2,6 +2,14 @@
 from urllib.parse import quote
 
 PAGE_SIZE = 20
+COMFYUI_REPOSITORY = 'AR15MOD3/infinity-comfyui-preview'
+COMFYUI_REPOSITORY_ID = 1461214203
+
+
+def canonical_repository(repo):
+    if repo.lower() in ('ar15mod3/infinity-comfyui', COMFYUI_REPOSITORY.lower()):
+        return COMFYUI_REPOSITORY
+    return repo
 
 
 def release_choice(repo, row):

@@ -13032,7 +13032,7 @@ async function runPluginOperation(name, action, expectedVersion) {
 }
 
 // core/src/web/client/plugin-guide-version.ts
-var PLUGIN_GUIDE_VERSION = true ? "v1.19" : "";
+var PLUGIN_GUIDE_VERSION = true ? "v1.20" : "";
 
 // core/src/web/client/plugin-catalog.ts
 var pluginCategories = [
@@ -13046,6 +13046,7 @@ var pluginCategories = [
 ];
 var reviewed = {
   "ar15mod3/infinity-comfyui": "creation",
+  "ar15mod3/infinity-comfyui-preview": "creation",
   "ar15mod3/core-infinity-wavesuid": "information",
   "yluow/core-infinity-chaofan": "automation",
   "yluow/jingjing-town": "interaction"
@@ -13060,7 +13061,7 @@ function pluginCategoryLabel(one) {
   return pluginCategories.find(([id]) => id === pluginCategory(one))[1];
 }
 function pluginRequirement(one) {
-  return (one.full || "").toLowerCase() === "ar15mod3/infinity-comfyui" ? "需启用 QQ 连接" : "";
+  return ["ar15mod3/infinity-comfyui", "ar15mod3/infinity-comfyui-preview"].includes((one.full || "").toLowerCase()) ? "需启用 QQ 连接" : "";
 }
 
 // core/src/web/client/plugin-platforms.ts
@@ -13079,7 +13080,7 @@ function pluginPlatforms(one) {
       note: conditional.length ? "有条件支持的平台需满足作者列出的运行环境。请查看项目说明。" : "运行平台由插件作者声明。"
     };
   }
-  if (one.repository.toLowerCase() === "https://github.com/ar15mod3/infinity-comfyui" && one.version?.replace(/^v/, "") === "0.2.4") return {
+  if (["https://github.com/ar15mod3/infinity-comfyui", "https://github.com/ar15mod3/infinity-comfyui-preview"].includes(one.repository.toLowerCase()) && ["0.2.4", "0.2.5"].includes((one.version || "").replace(/^v/, ""))) return {
     supported: ["windows"],
     conditional: ["linux"],
     note: "Windows 支持本机部署。Linux 仅连接 Windows 上的 ComfyUI；生图服务必须使用 Windows 秋叶整合包。macOS 未声明。",

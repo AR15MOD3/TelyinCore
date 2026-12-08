@@ -14,8 +14,8 @@ export function pluginPlatforms(one:{repository:string;version?:string;keywords?
     return {supported, conditional, source,
       note:conditional.length ? '有条件支持的平台需满足作者列出的运行环境。请查看项目说明。' : '运行平台由插件作者声明。'};
   }
-  // Reviewed README for this exact release, not a general rule for all versions.
-  if(one.repository.toLowerCase()==='https://github.com/ar15mod3/infinity-comfyui' && one.version?.replace(/^v/,'')==='0.2.4')return {
+  // The two reviewed releases share the same runtime requirements.
+  if(['https://github.com/ar15mod3/infinity-comfyui', 'https://github.com/ar15mod3/infinity-comfyui-preview'].includes(one.repository.toLowerCase()) && ['0.2.4','0.2.5'].includes((one.version||'').replace(/^v/,'')))return {
     supported:['windows'],conditional:['linux'],
     note:'Windows 支持本机部署。Linux 仅连接 Windows 上的 ComfyUI；生图服务必须使用 Windows 秋叶整合包。macOS 未声明。',
     source:one.repository+'#运行环境',

@@ -12,6 +12,8 @@ import threading
 import time
 from urllib.error import HTTPError
 
+from .plugin_releases import canonical_repository
+
 
 TTL = 6 * 3600
 RETRY = 1800
@@ -132,8 +134,8 @@ class PluginUpdates:
                 contract=spec.get('telyincore',{})
                 if not isinstance(contract,dict): contract={}
                 origin=origins.get(name,{})
-                recorded=repository(origin.get('url')) if isinstance(origin,dict) else ''
-                declared=repository(spec.get('repository'))
+                recorded=canonical_repository(repository(origin.get('url'))) if isinstance(origin,dict) else ''
+                declared=canonical_repository(repository(spec.get('repository')))
                 repo=recorded or declared
                 row={'name':name,'displayName':contract.get('displayName') or name,
                      'current':spec.get('version',''),'repository':repo,'status':'pending'}

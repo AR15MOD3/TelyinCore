@@ -1,7 +1,9 @@
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from telyincore import plugins
+from telyincore.plugin_updates import Version, repository
 from qq_tool_catalog import snapshot
 
 
@@ -21,10 +23,15 @@ def test_toolbox_reads_published_table_without_plugin_hooks(monkeypatch):
     assert snapshot(None,None,[tool])['tools']==[]
 
 
-def test_qq_manifest_and_prefixes_match_released_092():
-    root=Path(__file__).resolve().parents[1]/'builtin/infinity/core-infinity-qq'
-    manifest=json.loads((root/'package.json').read_text())
-    assert manifest['version']=='0.9.2' and manifest['author']=='Telyin'
-    assert manifest['repository']['directory']=='core/builtin/infinity/core-infinity-qq'
-    assert len(manifest['telyincore']['toolGuide'])==15
-    assert (root/'channel/qq.md').is_file()
+def test_bundled_qq_manifest_matches_release_notes_and_plugin_repository():
+    root = Path(__file__).resolve().parents[1] / 'builtin/infinity/core-infinity-qq'
+    manifest = json.loads((root / 'package.json').read_text(encoding='utf-8'))
+    notes = (root / 'README.md').read_text(encoding='utf-8')
+    latest = re.search(r'^### 插件版本[ \t]+(\S+)[ \t]*$', notes, re.MULTILINE)
+    assert latest is not None, 'Missing QQ plugin release heading in README.md'
+    assert Version(manifest['version']) == Version(latest.group(1))
+    assert manifest['author'] == 'Telyin'
+    assert repository(manifest['repository']) == 'AR15MOD3/core-infinity-qq'
+    assert not manifest['repository'].get('directory')
+    assert len(manifest['telyincore']['toolGuide']) == 15
+    assert (root / 'channel/qq.md').is_file()
